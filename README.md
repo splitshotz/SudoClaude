@@ -68,12 +68,13 @@ If you'd rather not use Flatpak, `bin/sudoclaude-settings` runs the same app str
 
 Anything you'd do with a mouse and keyboard. That includes every kind of click, click and hold, pressing and releasing any mouse button, drags, smooth paths through several points, relative mouse movement for games, scrolling in any direction, typing any unicode, any key combo (raw keycodes too), and holding keys down across other actions, like holding W while moving the mouse.
 
-There are seven tools:
+There are eight tools:
 
 - `computer` covers the screen, mouse and keyboard. It uses the same action names as Claude's own computer use, and it takes a whole list of actions at once, so Claude can plan a sequence of moves and run it in one go instead of checking after every step.
 - `open_application` opens anything with a .desktop entry by name, or focuses it if it's already running, and waits for the window.
-- `desktop` handles Hyprland: workspaces (special ones too), windows, monitors, launching commands, the clipboard, and your keybinds with the same labels the Super+/ cheatsheet shows. Those come from the live config, so if you change a bind it picks that up.
+- `desktop` handles Hyprland: workspaces (special ones too), windows, monitors, launching programs, the clipboard, and your keybinds with the same labels the Super+/ cheatsheet shows. Those come from the live config, so if you change a bind it picks that up.
 - `ui` reads an app's real interface through AT-SPI (buttons, fields, menus, tabs with their labels and positions) and can press, fill in or toggle things without touching the mouse. Its `see` action is how Claude usually looks at an app: one capture of that window, even if it's behind something or on another workspace, with every control boxed and numbered, like the macOS and Windows versions of computer use. When an app draws its own UI and exposes nothing, the numbers come from OCR'd text instead. GTK, Qt, Firefox-based browsers like Zen, and Electron apps all work this way, so it isn't tied to one browser.
+- `shell` runs a command in your real session and gives Claude back its output and exit code. It can feed text in on stdin, and longer jobs can run in the background while Claude checks on them.
 - `browser` uses Chromium tabs directly through the extension (see Browser below).
 - `music` controls Apple Music in Cider without touching its window.
 - `access` is for the few sensitive apps that need a yes from you first.
@@ -117,6 +118,8 @@ Input goes through the Wayland virtual pointer and virtual keyboard protocols ov
 Ask it to do something and it does it. Opening apps, clicking around, typing in a terminal and switching workspaces all happen without a confirmation dialog.
 
 It only stops to ask for things that are actually sensitive: password managers, software installers and package managers, disk and partition tools, system settings, and reading the clipboard (which tends to have passwords in it). You get one dialog with allow for this session, always allow, or deny, and windows from those apps stay blacked out in Claude's screenshots until you allow them. Claude can never control itself, its own approval dialogs or polkit prompts.
+
+Shell commands work the same way. Most just run, but a few kinds stop for a yes in a dialog on your screen first: anything that runs as root, wipes or repartitions a disk, deletes your home folder or a whole folder right inside it, force-pushes with git, powers off or logs out, pipes a download into a shell, reads keys and saved passwords, fakes keyboard input, or changes SudoClaude's own settings and safety code. Claude can't click that dialog for you, since approval dialogs are on the list it can never control. Every command goes in `~/.local/state/sudoclaude/shell.log` with where it ran, how long it took and its exit code, so you can see what Claude did. These checks catch mistakes and obvious tricks, but a determined attacker could word a command around them, so the log is worth a look now and then.
 
 If you want the stricter rules Claude uses on macOS (browsers view only, terminals and IDEs click only, a dialog for every new app), set `"approvals": "strict"`.
 
@@ -225,7 +228,7 @@ Settings live in `~/.config/sudoclaude/config.json`:
 
 Start and stop popups only show if the overlay isn't available; set `notifications` to `"always"` to get them anyway. `copilot: false` makes Claude take the mouse and focus like it normally would. In `voice`, `name` is what Claude calls you (it defaults to the first name on your account), `tts` is `chatterbox` or `kokoro`, and a 10 second clip of any voice dropped in `~/.local/share/sudoclaude/models/voices/` can be used with `"tts_chatterbox": {"voice": "clip.wav"}`.
 
-`sensitive` adds your own window classes to the ask-first list, and `denied` blocks apps completely. `approvals` can be `smart` (the default), `strict`, or `off`, which never asks about anything. `tier_overrides` takes `view`, `click` or `full` per window class and mostly matters in strict mode.
+`sensitive` adds your own window classes to the ask-first list, and `denied` blocks apps completely. Put `"__launch__"` in `denied` to turn off the shell and launching commands. `approvals` can be `smart` (the default), `strict`, or `off`, which never asks about anything. `tier_overrides` takes `view`, `click` or `full` per window class and mostly matters in strict mode.
 
 ## If something's off
 
