@@ -18,6 +18,7 @@ from .capture import Capturer
 from .hyprconf import KeybindLabels
 from .overlay import Overlay
 from .policy import Policy
+from .shell import Shell
 from .wayland import (BUTTONS, MODIFIER_CODES, NAMED_KEYS, US_CHARS, Connection,
                       VirtualKeyboard, VirtualPointer, WaylandError, find_socket)
 
@@ -1427,9 +1428,9 @@ TOOLS = [
                     "windows, focus, bar layers), windows, focus_window, workspace "
                     "(target '3', 'e+1', 'special:name'; op switch|move|move_silent|"
                     "toggle_special), keybinds (the user's live binds with cheatsheet "
-                    "labels), monitors, switch_display, launch (any command; target = a "
-                    "workspace, or 'auto' for beside the user, to open it without taking "
-                    "focus), hypr_dispatch (Lua "
+                    "labels), monitors, switch_display, launch (start a GUI program; target "
+                    "= a workspace, or 'auto' for beside the user, to open it without "
+                    "taking focus; use the shell tool for commands), hypr_dispatch (Lua "
                     "on Hyprland 0.54+, e.g. 'hl.dsp.window.fullscreen()'; legacy words "
                     "like 'workspace 3' also work), hypr_query (e.g. 'j/clients', or "
                     "'repl <lua>'), clipboard_get, clipboard_set, list_apps, doctor, "
@@ -1462,6 +1463,21 @@ TOOLS = [
          "ref": {"type": "string"}, "op": {"type": "string"},
          "text": {"type": "string"}, "value": {"type": "number"},
          "monitor": {"type": "string"}, "after": AFTER}, "required": ["action"]}},
+    {"name": "shell",
+     "description": "Run a bash command in the user's real session (their files, user "
+                    "services, processes, Wayland/Hyprland env) and get stdout, stderr and "
+                    "the exit code back. Starts in ~ unless cwd is given; stdin feeds text in "
+                    "(good for writing files without quoting: cat > path). Default timeout "
+                    "120 s, max 600; background=true for longer jobs, then action=job with "
+                    "its id to read progress, kill to stop it, jobs to list them. Commands "
+                    "that run as root, wipe or bulk-delete, power off, touch secrets or "
+                    "SudoClaude's own safety settings ask the user on the desktop first.",
+     "inputSchema": {"type": "object", "properties": {
+         "action": {"type": "string", "enum": ["run", "job", "kill", "jobs"]},
+         "command": {"type": "string"}, "cwd": {"type": "string"},
+         "stdin": {"type": "string"}, "timeout": {"type": "integer"},
+         "background": {"type": "boolean"}, "job": {"type": "string"},
+         "tail": {"type": "integer"}}}},
     {"name": "access",
      "description": "Sensitive apps (password managers, installers, disk tools, system "
                     "settings) and clipboard reading ask the user first. request: ask up "
@@ -1550,7 +1566,8 @@ Pick the best tool for each step, which often isn't this one. Driving a GUI is t
 fallback, not the default. Before clicking through an app, check whether you have
 something more direct: an MCP server or skill made for that app (Unity, Blender, Figma,
 Google Docs, Slack...), a CLI or API, editing its files or project directly, or a shell
-command. Use those whenever they can do the job; they're faster, exact and don't fight
+command (the shell tool runs one in the user's real session and returns its output).
+Use those whenever they can do the job; they're faster, exact and don't fight
 the user for the screen. Use these desktop tools for what only a person at the screen
 can do: apps with no better interface, checking what something actually looks like,
 dialogs, or tying steps across apps together. Mixing is normal, e.g. edit a Unity scene
@@ -2160,7 +2177,36 @@ def tool_phone(a):
     return out
 
 
-HANDLERS = {"phone": tool_phone, "computer": tool_computer, "open_application": tool_open_application,
+_shell = None
+
+
+def tool_shell(a):
+    global _shell
+    if _shell is None:
+        _shell = Shell(D.policy)
+    act = a.get("action") or ("job" if a.get("job") and not a.get("command") else "run")
+    if act == "jobs":
+        return [txt(json.dumps(_shell.list()))]
+    if act == "job":
+        return [txt(json.dumps(_shell.job(a.get("job"), a.get("tail") or 4000)))]
+    if act == "kill":
+        return [txt(json.dumps(_shell.kill(a.get("job"))))]
+    r = _shell.run(a.get("command"), a.get("cwd"), a.get("timeout"), a.get("stdin"),
+                   bool(a.get("background")))
+    if "job" in r:
+        return [txt(json.dumps(r))]
+    head = f"exit {r['exit_code']} · {r['ms']} ms"
+    if r.get("timed_out"):
+        head += f" · {r['timed_out']}"
+    parts = [head]
+    if r["stdout"]:
+        parts.append(r["stdout"].rstrip("\n"))
+    if r.get("stderr"):
+        parts.append("--- stderr ---\n" + r["stderr"].rstrip("\n"))
+    return [txt("\n".join(parts))]
+
+
+HANDLERS = {"phone": tool_phone, "shell": tool_shell, "computer": tool_computer, "open_application": tool_open_application,
             "desktop": tool_desktop, "ui": tool_ui, "access": tool_access,
             "music": tool_music, "browser": tool_browser}
 
@@ -2407,5 +2453,7 @@ def main():
                     out.write(json.dumps(resp).encode() + b"\n")
                     out.flush()
     finally:
+        if _shell:
+            _shell.cleanup()
         D.policy.cleanup()
         D.overlay.stop()

@@ -216,6 +216,20 @@ class Policy:
                 f"{label} is view-only for computer use. Use the browser tools "
                 f"(Claude in Chrome / built-in browser) for web work instead.")
 
+    def require_soft(self, app, title=None):
+        """Approval for work that doesn't touch the screen: no lock, overlay or Esc bind."""
+        label = PRETTY.get(app, app)
+        self.last_action = time.time()
+        if self.hard_blocked(app):
+            raise PermissionError(f"{label} is never allowed.")
+        if self.is_denied(app):
+            raise PermissionError(f"{label} is turned off in SudoClaude's settings "
+                                  f"(\"denied\"). Ask the user.")
+        if not self.is_approved(app):
+            res = self.prompt([app], reason=title)
+            if not res.get(app):
+                raise PermissionError(f"User denied access to {label}.")
+
     # ---- prompting --------------------------------------------------------------
     def prompt(self, apps, reason=None):
         """Show one approval dialog for several apps. Returns {app: bool}."""
