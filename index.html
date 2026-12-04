@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#101216" />
+  <title>Murmur — DMs</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='9' fill='%23e8835a'/><path d='M9 12h14M9 17h9' stroke='white' stroke-width='3' stroke-linecap='round'/></svg>" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <!-- Setup: App ID etc. -->
+  <section id="view-setup" class="view center" hidden>
+    <div class="card">
+      <div class="brand"><span class="logo"></span>Murmur</div>
+      <h1>Connect your Meta app</h1>
+      <p class="muted">Murmur talks to Instagram through Meta's official Messaging API. Paste the ID of the Meta app you created. It's stored only in this browser.</p>
+      <form id="setup-form">
+        <label>Meta App ID
+          <input name="appId" required inputmode="numeric" pattern="[0-9]+" placeholder="e.g. 1234567890123456" autocomplete="off" />
+        </label>
+        <label>Login configuration ID <span class="muted small">(optional, only for “Facebook Login for Business” apps)</span>
+          <input name="configId" inputmode="numeric" pattern="[0-9]*" placeholder="leave empty to use standard permissions" autocomplete="off" />
+        </label>
+        <label>Graph API version
+          <input name="ver" required pattern="v[0-9]+\.[0-9]+" value="v24.0" autocomplete="off" />
+        </label>
+        <button class="btn primary" type="submit">Save &amp; continue</button>
+      </form>
+      <details class="help">
+        <summary>How do I get these?</summary>
+        <ol>
+          <li>Make your Instagram account <b>Professional</b> (Business or Creator) and link it to a Facebook Page.</li>
+          <li>In Instagram: Settings → Messages and story replies → Message controls → <b>Allow access to messages</b> → On.</li>
+          <li>Create an app at <a href="https://developers.facebook.com/apps" target="_blank" rel="noopener">developers.facebook.com/apps</a> (type: Business). Add the <b>Facebook Login</b> and <b>Instagram (Messenger API)</b> products.</li>
+          <li>In Facebook Login → Settings: turn on <b>Login with the JavaScript SDK</b>, and add <code id="origin-hint"></code> to <b>Allowed Domains for the JavaScript SDK</b> and to <b>Valid OAuth Redirect URIs</b>.</li>
+          <li>Copy the App ID from the app dashboard. While the app is in Development mode, it works for you as the app's admin, and no app review is needed.</li>
+        </ol>
+      </details>
+      <p class="small muted"><a href="?demo">Preview with demo data →</a></p>
+    </div>
+  </section>
+
+  <!-- Sign-in -->
+  <section id="view-login" class="view center" hidden>
+    <div class="card">
+      <div class="brand"><span class="logo"></span>Murmur</div>
+      <h1>Your Instagram DMs, quieter.</h1>
+      <p class="muted">Sign in through Meta. Your password goes only to Meta, never to this page.</p>
+      <button id="btn-login" class="btn primary wide">Continue with Facebook</button>
+      <p id="login-error" class="error" hidden></p>
+      <p class="small muted"><button class="link" id="btn-edit-setup">Change app settings</button></p>
+    </div>
+  </section>
+
+  <!-- Account picker -->
+  <section id="view-accounts" class="view center" hidden>
+    <div class="card">
+      <h1>Choose an account</h1>
+      <ul id="account-list" class="account-list"></ul>
+      <p id="accounts-empty" class="muted" hidden>No Instagram professional accounts were found on the Pages you granted access to. Check that your Instagram account is linked to a Facebook Page, then sign in again and select that Page.</p>
+      <button class="btn ghost" id="btn-relogin">Sign in again</button>
+    </div>
+  </section>
+
+  <!-- Inbox -->
+  <section id="view-app" class="view app" hidden>
+    <aside class="sidebar">
+      <header class="side-head">
+        <button class="me" id="btn-me" title="Switch account">
+          <img class="avatar" id="me-avatar" alt="" />
+          <span id="me-name">—</span>
+          <svg width="12" height="12" viewBox="0 0 12 12"><path d="M3 4.5 6 7.5 9 4.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+        </button>
+        <button class="icon-btn" id="btn-refresh" title="Refresh"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M21 12a9 9 0 1 1-2.6-6.4"/><path d="M21 3v6h-6"/></svg></button>
+      </header>
+      <div class="search"><input id="search" type="search" placeholder="Search conversations" /></div>
+      <ul id="convo-list" class="convo-list"></ul>
+      <p id="convo-empty" class="muted pad" hidden>No conversations yet.</p>
+      <footer class="side-foot">
+        <button class="link" id="btn-logout">Sign out</button>
+      </footer>
+    </aside>
+    <main class="thread" id="thread">
+      <div class="thread-empty" id="thread-empty">
+        <div class="bubble-art"></div>
+        <p>Pick a conversation</p>
+      </div>
+      <header class="thread-head" id="thread-head" hidden>
+        <button class="icon-btn back" id="btn-back" title="Back"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M15 18 9 12l6-6"/></svg></button>
+        <img class="avatar" id="peer-avatar" alt="" />
+        <div class="peer">
+          <div id="peer-name" class="peer-name"></div>
+          <div id="peer-sub" class="muted small"></div>
+        </div>
+      </header>
+      <div class="messages" id="messages" hidden></div>
+      <form class="composer" id="composer" hidden autocomplete="off">
+        <textarea id="input" rows="1" placeholder="Message…" maxlength="1000"></textarea>
+        <button class="send" type="submit" id="btn-send" title="Send" disabled><svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M3.4 20.4 21 12 3.4 3.6 3.4 10l12.6 2-12.6 2z"/></svg></button>
+      </form>
+    </main>
+  </section>
+
+  <div id="toast" class="toast" hidden></div>
+  <script src="app.js"></script>
+</body>
+</html>
